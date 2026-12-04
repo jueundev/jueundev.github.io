@@ -101,9 +101,17 @@
     <section data-pane="posts" hidden>
       <div class="panel">
         <h2>글</h2>
-        <p class="muted">공개를 바꾸거나 고치려면 "편집"을 눌러 글쓰기 화면에서 바꿉니다. 저장하면 2~3분 뒤 블로그에 반영됩니다.</p>
+        <div class="row" style="margin:0 0 12px">
+          <a class="primary" style="text-decoration:none" href="/admin/write/?blog=lib">Life in Beta 새 글 쓰기</a>
+          <a class="primary" style="text-decoration:none;background:#f06a28" href="/admin/write/?blog=ilu">I Love You Too 새 글 쓰기</a>
+          <select id="postFilter" aria-label="블로그 고르기" style="padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text)">
+            <option value="">두 블로그 모두</option><option value="lib">Life in Beta</option><option value="ilu">I Love You Too</option>
+          </select>
+          <input type="text" id="postSearch" placeholder="제목으로 찾기" style="flex:1;min-width:160px;max-width:300px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text)">
+        </div>
+        <p class="muted">공개와 비공개 바꾸기, 카테고리 옮기기, 삭제는 바로 저장되고 2~3분 뒤 블로그에 반영됩니다. 본문은 "수정"을 눌러 글쓰기 화면에서 고칩니다.</p>
         <table>
-          <thead><tr><th>블로그</th><th>제목</th><th>날짜</th><th>카테고리</th><th>상태</th><th></th></tr></thead>
+          <thead><tr><th>블로그</th><th>제목</th><th>날짜</th><th>카테고리</th><th>상태</th><th>관리</th></tr></thead>
           <tbody id="postRows"></tbody>
         </table>
       </div>
@@ -164,6 +172,7 @@
   </div>
 </main>
 
+<script src="/admin/assets/admin-gh.js"></script>
 <script>
 (function () {
   'use strict';
@@ -403,14 +412,7 @@
     $('sBlocked').textContent = state.blocked ? '차단 ' + Object.keys(state.blocked).length + '명' : '차단 목록 권한 없음';
     $('recentComments').innerHTML = state.comments.slice(0, 8).map(commentRow).join('') || '<tr><td class="muted">아직 댓글이 없습니다.</td></tr>';
 
-    $('postRows').innerHTML = state.posts.map(function (p) {
-      var url = p.blog.site + '/posts/' + encodeURIComponent(p.slug) + '/';
-      return '<tr><td>' + esc(p.blog.name) + '</td>' +
-        '<td>' + (p.published ? '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(p.title) + '</a>' : esc(p.title)) + '</td>' +
-        '<td>' + esc(p.date.slice(0, 16)) + '</td><td>' + esc(p.cats) + '</td>' +
-        '<td>' + (p.published ? '<span class="tag ok">공개</span>' : '<span class="tag">공개 전</span>') + '</td>' +
-        '<td><a href="' + esc(p.blog.cms + p.file.replace(/\.md$/, '')) + '" target="_blank" rel="noopener">편집</a></td></tr>';
-    }).join('') || '<tr><td class="muted">글이 없습니다.</td></tr>';
+    renderPosts();
 
     $('commentRows').innerHTML = state.comments.map(commentRow).join('') || '<tr><td class="muted">아직 댓글이 없습니다.</td></tr>';
 
@@ -424,9 +426,94 @@
     }).join('') || '<tr><td class="muted">아직 댓글을 단 사람이 없습니다.</td></tr>';
   }
 
+  // --- 글 관리 (공개와 비공개, 카테고리 옮기기, 삭제) ---
+  var CATS = {};
+  function loadCats() {
+    return Promise.all(BLOGS.map(function (b) {
+      return window.LBAdmin.categories(b.repo).then(function (t) { CATS[b.key] = t; }).catch(function () { CATS[b.key] = []; });
+    }));
+  }
+  function catOptions(key, cur) {
+    var opts = '<option value="">카테고리 없음</option>';
+    var seen = false;
+    (CATS[key] || []).forEach(function (t) {
+      opts += '<option value="' + esc(t.name) + '"' + (cur === t.name ? ' selected' : '') + '>' + esc(t.name) + '</option>';
+      if (cur === t.name) seen = true;
+      t.subs.forEach(function (s) {
+        var v = t.name + '/' + s;
+        opts += '<option value="' + esc(v) + '"' + (cur === v ? ' selected' : '') + '>  └ ' + esc(s) + '</option>';
+        if (cur === v) seen = true;
+      });
+    });
+    if (cur && !seen) opts += '<option value="' + esc(cur) + '" selected>' + esc(cur) + '</option>';
+    return opts;
+  }
+  function renderPosts() {
+    var f = ($('postFilter') || {}).value || '';
+    var q = (($('postSearch') || {}).value || '').trim().toLowerCase();
+    var list = state.posts.filter(function (p) { return (!f || p.blog.key === f) && (!q || String(p.title).toLowerCase().indexOf(q) > -1); });
+    $('postRows').innerHTML = list.map(function (p) {
+      var i = state.posts.indexOf(p);
+      var url = p.blog.site + '/posts/' + encodeURIComponent(p.slug) + '/';
+      var future = window.LBAdmin.parseDate(p.date).getTime() > Date.now();
+      return '<tr><td>' + esc(p.blog.name) + '</td>' +
+        '<td>' + (p.published && !future ? '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(p.title) + '</a>' : esc(p.title)) + '</td>' +
+        '<td>' + esc(p.date.slice(0, 16)) + '</td>' +
+        '<td><select data-cat="' + i + '" aria-label="카테고리 옮기기">' + catOptions(p.blog.key, p.cats) + '</select></td>' +
+        '<td>' + (!p.published ? '<span class="tag">비공개</span>' : future ? '<span class="tag">예약</span>' : '<span class="tag ok">공개</span>') + '</td>' +
+        '<td><a class="act" style="display:inline-block;text-decoration:none;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px 9px;font-size:12.5px" href="/admin/write/?blog=' + p.blog.key + '&file=' + encodeURIComponent(p.file) + '">수정</a>' +
+        '<button class="act" data-post="toggle" data-i="' + i + '">' + (p.published ? '비공개로' : '공개로') + '</button>' +
+        '<button class="act danger" data-post="delete" data-i="' + i + '">삭제</button></td></tr>';
+    }).join('') || '<tr><td class="muted">글이 없습니다.</td></tr>';
+  }
+  function updatePost(p, change, message) {
+    var A = window.LBAdmin;
+    var parsed = A.parse(p.text);
+    change(parsed.data);
+    var text = A.serialize(parsed.data, parsed.body);
+    return A.commit(p.blog.repo, [{ path: '_posts/' + p.file, content: text }], message).then(function () {
+      p.text = text;
+      p.published = parsed.data.published !== false;
+      p.cats = Array.isArray(parsed.data.categories) ? parsed.data.categories.join('/') : (parsed.data.categories || '');
+    });
+  }
+  document.addEventListener('change', function (e) {
+    var s = e.target.closest('select[data-cat]');
+    if (s) {
+      var p = state.posts[+s.getAttribute('data-cat')];
+      var v = s.value;
+      s.disabled = true;
+      updatePost(p, function (d) { if (v) d.categories = v.split('/'); else delete d.categories; }, 'docs: ' + p.title + ' 카테고리를 ' + (v || '없음') + '(으)로 옮김')
+        .then(function () { msg('"' + p.title + '" 카테고리를 옮겼습니다. 2~3분 뒤 반영됩니다.'); renderPosts(); renderMove(); })
+        .catch(function (err) { msg('옮기지 못했습니다: ' + err.message, true); renderPosts(); });
+      return;
+    }
+    if (e.target.id === 'postFilter') renderPosts();
+  });
+  document.addEventListener('input', function (e) { if (e.target.id === 'postSearch') renderPosts(); });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-post]');
+    if (!b) return;
+    var p = state.posts[+b.getAttribute('data-i')];
+    var act = b.getAttribute('data-post');
+    var job;
+    if (act === 'toggle') {
+      var next = !p.published;
+      job = updatePost(p, function (d) { d.published = next; }, 'docs: ' + p.title + (next ? ' 공개' : ' 비공개로 바꿈'));
+    } else if (act === 'delete') {
+      if (!window.confirm('"' + p.title + '" 글을 지울까요? 블로그에서 사라집니다. (원본 저장소 기록에는 남아서 되살릴 수 있습니다)')) return;
+      job = window.LBAdmin.commit(p.blog.repo, [{ path: '_posts/' + p.file, remove: true }], 'chore: ' + p.title + ' 글 삭제')
+        .then(function () { state.posts.splice(state.posts.indexOf(p), 1); });
+    }
+    if (!job) return;
+    b.disabled = true;
+    job.then(function () { msg('처리했습니다. 2~3분 뒤 블로그에 반영됩니다.'); renderAll(); renderMove(); })
+       .catch(function (err) { b.disabled = false; msg('처리하지 못했습니다: ' + err.message, true); });
+  });
+
   function loadAll() {
     msg('불러오는 중...');
-    return Promise.all([loadPosts(), loadComments(), loadBlocked(), loadMoved()]).then(function () {
+    return Promise.all([loadPosts(), loadComments(), loadBlocked(), loadMoved(), loadCats()]).then(function () {
       renderAll();
       renderMove();
       msg(state.blocked ? '' : '차단 목록을 읽지 못했습니다. 토큰에 Block another user 권한을 주면 회원 차단을 쓸 수 있습니다.');
