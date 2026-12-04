@@ -1,1 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /ilutoo/admin/
+
 Sitemap: https://jueundev.github.io/sitemap.xml
+Sitemap: https://jueundev.github.io/ilutoo/sitemap.xml

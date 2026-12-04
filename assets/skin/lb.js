@@ -62,6 +62,10 @@
       if (!j) return;
       document.getElementById('lbVisitorsTotal').textContent = j.count;
       vbox.hidden = false;
+      // 푸터 누적 방문 수
+      var fv = document.getElementById('lbFooterVisits');
+      var fn = document.getElementById('lbFooterVisitsNum');
+      if (fv && fn) { fn.textContent = j.count; fv.hidden = false; }
     });
     get(base + '?start=' + today).then(function (j) {
       if (j) document.getElementById('lbVisitorsToday').textContent = j.count;
