@@ -1,7 +1,9 @@
 User-agent: *
 Allow: /
 Disallow: /admin/
+Disallow: /life-in-beta/admin/
 Disallow: /ilutoo/admin/
 
 Sitemap: https://jueundev.github.io/sitemap.xml
+Sitemap: https://jueundev.github.io/life-in-beta/sitemap.xml
 Sitemap: https://jueundev.github.io/ilutoo/sitemap.xml

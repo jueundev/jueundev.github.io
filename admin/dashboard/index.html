@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>관리자 화면 | Life in Beta</title>
+<title>관리자 화면 | jueundev</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css" crossorigin="anonymous">
 <style>
   :root { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#3182f6; --danger:#f85149; --ok:#3fb950; }
@@ -51,10 +51,11 @@
 </head>
 <body>
 <header>
-  <h1>Life in Beta 관리자 화면</h1>
-  <a href="/">Life in Beta 보기</a>
+  <h1>jueundev 관리자 화면</h1>
+  <a href="/">블로그 입구</a>
+  <a href="https://jueundev.github.io/life-in-beta/">Life in Beta 보기</a>
   <a href="https://jueundev.github.io/ilutoo/">I Love You Too 보기</a>
-  <a href="/admin/">Life in Beta 글쓰기</a>
+  <a href="https://jueundev.github.io/life-in-beta/admin/">Life in Beta 글쓰기</a>
   <a href="https://jueundev.github.io/ilutoo/admin/">I Love You Too 글쓰기</a>
   <span class="sp"></span>
   <a href="#" id="logout" hidden>토큰 지우기</a>
@@ -154,8 +155,8 @@
       <div class="panel">
         <h2>검색 등록</h2>
         <ul class="links">
-          <li><a href="https://search.google.com/search-console" target="_blank" rel="noopener">Google Search Console</a> <span class="muted">사이트맵: https://jueundev.github.io/sitemap.xml, https://jueundev.github.io/ilutoo/sitemap.xml</span></li>
-          <li><a href="https://searchadvisor.naver.com/" target="_blank" rel="noopener">네이버 서치어드바이저</a> <span class="muted">사이트 등록, 사이트맵과 RSS(https://jueundev.github.io/feed.xml, https://jueundev.github.io/ilutoo/feed.xml) 제출</span></li>
+          <li><a href="https://search.google.com/search-console" target="_blank" rel="noopener">Google Search Console</a> <span class="muted">사이트맵: https://jueundev.github.io/sitemap.xml, https://jueundev.github.io/life-in-beta/sitemap.xml, https://jueundev.github.io/ilutoo/sitemap.xml</span></li>
+          <li><a href="https://searchadvisor.naver.com/" target="_blank" rel="noopener">네이버 서치어드바이저</a> <span class="muted">사이트 등록, 사이트맵과 RSS(https://jueundev.github.io/life-in-beta/feed.xml, https://jueundev.github.io/ilutoo/feed.xml) 제출</span></li>
           <li><a href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster Tools</a></li>
         </ul>
       </div>
@@ -168,7 +169,7 @@
   'use strict';
   var OWNER = 'jueundev';
   var BLOGS = [
-    { key: 'lib', name: 'Life in Beta', repo: 'blog', site: 'https://jueundev.github.io', cms: 'https://jueundev.github.io/admin/#/collections/posts/entries/', tistory: 'https://life-in-beta.tistory.com/manage/newpost/?type=post' },
+    { key: 'lib', name: 'Life in Beta', repo: 'blog', site: 'https://jueundev.github.io/life-in-beta', cms: 'https://jueundev.github.io/life-in-beta/admin/#/collections/posts/entries/', tistory: 'https://life-in-beta.tistory.com/manage/newpost/?type=post' },
     { key: 'ilu', name: 'I Love You Too', repo: 'ilutoo-blog', site: 'https://jueundev.github.io/ilutoo', cms: 'https://jueundev.github.io/ilutoo/admin/#/collections/posts/entries/', tistory: 'https://ilutoo.tistory.com/manage/newpost/?type=post' }
   ];
   // 티스토리 옮김 표시를 두는 곳 (비공개 원본 저장소, 빌드와 배포에서 빠지는 Docs 폴더)
@@ -354,11 +355,11 @@
   function wherePage(title) {
     // giscus pathname 방식은 글 주소를 토론 제목으로 쓴다 (예: posts/abc/, ilutoo/posts/abc/)
     var t = String(title || '');
-    if (t === 'guestbook') return { label: 'Life in Beta 방명록', url: 'https://jueundev.github.io/guestbook/' };
+    if (t === 'guestbook' || t === 'life-in-beta-guestbook') return { label: 'Life in Beta 방명록', url: 'https://jueundev.github.io/life-in-beta/guestbook/' };
     if (t === 'ilutoo-guestbook') return { label: 'I Love You Too 방명록', url: 'https://jueundev.github.io/ilutoo/guestbook/' };
     var path = t.replace(/^\/+/, '');
     var blog = /^ilutoo\//.test(path) ? 'I Love You Too' : 'Life in Beta';
-    var name = path.replace(/^ilutoo\//, '').replace(/^posts\//, '').replace(/\/$/, '');
+    var name = path.replace(/^(ilutoo|life-in-beta)\//, '').replace(/^posts\//, '').replace(/\/$/, '');
     try { name = decodeURIComponent(name); } catch (e) {}
     return { label: blog + ' / ' + name, url: 'https://jueundev.github.io/' + path };
   }
