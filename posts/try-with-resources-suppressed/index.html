@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+  // 저장된 테마를 그리기 전에 적용한다 (스킨 skin.js 와 같은 localStorage 키 'theme')
+  (function () {
+    try {
+      var t = localStorage.getItem('theme') || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+<!-- Begin Jekyll SEO tag v2.9.1 -->
+<title>close()에서 난 예외가 원래 예외를 덮을 때 (try-with-resources와 suppressed) | Life in Beta</title>
+<meta name="generator" content="Jekyll v4.4.1" />
+<meta property="og:title" content="close()에서 난 예외가 원래 예외를 덮을 때 (try-with-resources와 suppressed)" />
+<meta name="author" content="jueundev" />
+<meta property="og:locale" content="ko_KR" />
+<meta name="description" content="파일을 쓰다가 실패했는데 로그에는 “닫기 실패”만 남아 있다. 정작 왜 쓰기에 실패했는지는 어디에도 없다. finally 블록에서 자원을 닫는 옛 코드에서 볼 수 있는 모습이다. try-with-resources는 이 문제를 suppressed 예외로 푼다. 실험용 자원 클래스 하나로 두 방식이 예외를 어떻게 다루는지 출력으로 비교했다." />
+<meta name="twitter:description" property="og:description" content="파일을 쓰다가 실패했는데 로그에는 “닫기 실패”만 남아 있다. 정작 왜 쓰기에 실패했는지는 어디에도 없다. finally 블록에서 자원을 닫는 옛 코드에서 볼 수 있는 모습이다. try-with-resources는 이 문제를 suppressed 예외로 푼다. 실험용 자원 클래스 하나로 두 방식이 예외를 어떻게 다루는지 출력으로 비교했다." />
+<link rel="canonical" href="https://jueundev.github.io/posts/try-with-resources-suppressed/" />
+<meta property="og:url" content="https://jueundev.github.io/posts/try-with-resources-suppressed/" />
+<meta property="og:site_name" content="Life in Beta" />
+<meta property="og:image" content="https://jueundev.github.io/assets/img/posts/try-with-resources-suppressed/01_Waterloopbos_24-06-2024._actm._40.jpg" />
+<meta property="og:image:alt" content="네덜란드 바털로프보스의 수량 조절 밸브. 열었으면 닫는 것까지가 한 작업이다 (출처: Agnes Monkelbaan, 위키미디어 공용, CC BY-SA 4.0)" />
+<meta property="og:type" content="article" />
+<meta property="article:published_time" content="2026-12-04T15:00:00+09:00" />
+<meta property="article:modified_time" content="2026-12-04T22:01:57+09:00" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:image" content="https://jueundev.github.io/assets/img/posts/try-with-resources-suppressed/01_Waterloopbos_24-06-2024._actm._40.jpg" />
+<meta name="twitter:image:alt" content="네덜란드 바털로프보스의 수량 조절 밸브. 열었으면 닫는 것까지가 한 작업이다 (출처: Agnes Monkelbaan, 위키미디어 공용, CC BY-SA 4.0)" />
+<meta name="twitter:title" content="close()에서 난 예외가 원래 예외를 덮을 때 (try-with-resources와 suppressed)" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BlogPosting","author":{"@type":"Person","name":"jueundev","url":"https://github.com/jueundev"},"dateModified":"2026-12-04T22:01:57+09:00","datePublished":"2026-12-04T15:00:00+09:00","description":"파일을 쓰다가 실패했는데 로그에는 “닫기 실패”만 남아 있다. 정작 왜 쓰기에 실패했는지는 어디에도 없다. finally 블록에서 자원을 닫는 옛 코드에서 볼 수 있는 모습이다. try-with-resources는 이 문제를 suppressed 예외로 푼다. 실험용 자원 클래스 하나로 두 방식이 예외를 어떻게 다루는지 출력으로 비교했다.","headline":"close()에서 난 예외가 원래 예외를 덮을 때 (try-with-resources와 suppressed)","image":{"alt":"네덜란드 바털로프보스의 수량 조절 밸브. 열었으면 닫는 것까지가 한 작업이다 (출처: Agnes Monkelbaan, 위키미디어 공용, CC BY-SA 4.0)","url":"https://jueundev.github.io/assets/img/posts/try-with-resources-suppressed/01_Waterloopbos_24-06-2024._actm._40.jpg","@type":"imageObject"},"mainEntityOfPage":{"@type":"WebPage","@id":"https://jueundev.github.io/posts/try-with-resources-suppressed/"},"url":"https://jueundev.github.io/posts/try-with-resources-suppressed/"}</script>
+<!-- End Jekyll SEO tag -->
+
+<link type="application/atom+xml" rel="alternate" href="https://jueundev.github.io/feed.xml" title="Life in Beta" />
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
+<link rel="apple-touch-icon" href="/assets/skin/favicon-192.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css" crossorigin="anonymous">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/skin/style.css">
+<link rel="stylesheet" href="/assets/skin/jekyll.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-light.min.css" id="hljs-light">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" id="hljs-dark">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+<meta name="google-adsense-account" content="ca-pub-2108587091959726">
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2108587091959726" crossorigin="anonymous"></script>
+
+
+</head>
+<body id="tt-body-page">
+<!-- 읽기 진행바 -->
+<div class="reading-progress" id="readingProgress"></div>
+
+<!-- 상단 네비게이션 (티스토리 스킨과 같은 구조) -->
+<header class="site-header" id="siteHeader">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="sidebar-toggle" id="sidebarToggle" aria-label="사이드바 열기">
+        <span></span><span></span><span></span>
+      </button>
+      <a href="/" class="site-title">Life in Beta</a>
+    </div>
+
+    <nav class="main-nav" id="mainNav">
+      <a href="/" class="nav-link">홈</a>
+      <a href="/category/%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8/" class="nav-link">프로젝트</a>
+      <a href="/category/%EA%B0%9C%EB%B0%9C/" class="nav-link">개발</a>
+      <a href="/category/%ED%9A%8C%EA%B3%A0/" class="nav-link">회고</a>
+      <a href="/category/%ED%95%99%EC%8A%B5/" class="nav-link">학습</a>
+      <a href="/category/%ED%8B%B0%EC%8A%A4%ED%86%A0%EB%A6%AC/" class="nav-link">티스토리</a>
+    </nav>
+
+    <!-- 날씨/시간 위젯 -->
+    <div class="header-status" id="headerStatus">
+      <span class="header-status-weather" id="headerStatusWeather"></span>
+      <span class="header-status-sep" aria-hidden="true"></span>
+      <span class="header-status-time" id="headerStatusTime"></span>
+    </div>
+
+    <div class="header-right">
+      <button class="search-btn" id="searchBtn" aria-label="검색">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+        </svg>
+      </button>
+      <button class="theme-toggle" id="themeToggle" aria-label="테마 전환">
+        <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+          <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+        </svg>
+        <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+      </button>
+      <!-- 글쓰기 (관리 화면에 로그인한 브라우저에서만 보인다, assets/skin/lb.js) -->
+      <a href="/admin/" class="write-btn" id="writeBtn" aria-label="글쓰기" hidden>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+      </a>
+    </div>
+  </div>
+
+  <!-- 검색 오버레이 -->
+  <div class="search-overlay" id="searchOverlay">
+    <div class="search-box">
+      <form class="lb-search-form" action="/search/" method="get" role="search">
+        <input type="text" name="q" placeholder="검색어를 입력하세요..." class="search-input" autocomplete="off" aria-label="검색어">
+        <button type="submit" class="search-submit" aria-label="검색">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+          </svg>
+        </button>
+      </form>
+      <button class="search-close" id="searchClose" aria-label="검색 닫기">✕</button>
+    </div>
+  </div>
+</header>
+
+<!-- 사이드바 오버레이 -->
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+<!-- 왼쪽 사이드바 (티스토리 스킨과 같은 구조) -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-inner">
+    <div class="sidebar-status">
+      <span class="sidebar-status-weather" id="sidebarStatusWeather"></span>
+      <span class="sidebar-status-time" id="sidebarStatusTime"></span>
+    </div>
+
+    <div class="sidebar-profile">
+      <div class="profile-avatar">
+        <img src="/assets/skin/favicon-192.png" alt="" width="40" height="40">
+      </div>
+      <div class="profile-info">
+        <span class="profile-name">jueundev</span>
+        <span class="profile-desc">Fullstack / AI / Infra</span>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <div class="sidebar-section">
+        <a href="/" class="sidebar-link">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          홈
+        </a>
+        <a href="/guestbook/" class="sidebar-link">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          방명록
+        </a>
+        <a href="/about/" class="sidebar-link">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          소개
+        </a>
+      </div>
+
+      <div class="sidebar-section">
+        <span class="sidebar-section-title">카테고리</span>
+        <div class="sidebar-category">
+          <nav class="category-nav">
+            <a href="/category/" class="sidebar-link category-link category-root"><span class="category-name">분류 전체보기</span><span class="category-count">(10)</span></a>
+            <a href="/category/%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8/" class="sidebar-link category-link"><span class="category-name">프로젝트</span><span class="category-count">(0)</span></a>
+            <div class="category-sub">
+              <a href="/category/%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8/WebRTC/" class="sidebar-link category-link category-child"><span class="category-name">WebRTC</span><span class="category-count">(0)</span></a>
+            </div>
+            <a href="/category/%EA%B0%9C%EB%B0%9C/" class="sidebar-link category-link"><span class="category-name">개발</span><span class="category-count">(4)</span></a>
+            <div class="category-sub">
+              <a href="/category/%EA%B0%9C%EB%B0%9C/%EC%9D%B4%EC%8A%88/" class="sidebar-link category-link category-child"><span class="category-name">이슈</span><span class="category-count">(4)</span></a>
+            </div>
+            <a href="/category/%ED%9A%8C%EA%B3%A0/" class="sidebar-link category-link"><span class="category-name">회고</span><span class="category-count">(0)</span></a>
+            <a href="/category/%ED%95%99%EC%8A%B5/" class="sidebar-link category-link"><span class="category-name">학습</span><span class="category-count">(5)</span></a>
+            <div class="category-sub">
+              <a href="/category/%ED%95%99%EC%8A%B5/%EC%9D%B8%EA%B3%B5%EC%A7%80%EB%8A%A5/" class="sidebar-link category-link category-child"><span class="category-name">인공지능</span><span class="category-count">(0)</span></a>
+              <a href="/category/%ED%95%99%EC%8A%B5/%EC%9D%B8%ED%94%84%EB%9D%BC/" class="sidebar-link category-link category-child"><span class="category-name">인프라</span><span class="category-count">(1)</span></a>
+              <a href="/category/%ED%95%99%EC%8A%B5/%ED%94%84%EB%A1%A0%ED%8A%B8%EC%97%94%EB%93%9C/" class="sidebar-link category-link category-child"><span class="category-name">프론트엔드</span><span class="category-count">(0)</span></a>
+              <a href="/category/%ED%95%99%EC%8A%B5/%EC%95%8C%EA%B3%A0%EB%A6%AC%EC%A6%98/" class="sidebar-link category-link category-child"><span class="category-name">알고리즘</span><span class="category-count">(0)</span></a>
+              <a href="/category/%ED%95%99%EC%8A%B5/Java/" class="sidebar-link category-link category-child"><span class="category-name">Java</span><span class="category-count">(4)</span></a>
+            </div>
+            <a href="/category/%ED%8B%B0%EC%8A%A4%ED%86%A0%EB%A6%AC/" class="sidebar-link category-link"><span class="category-name">티스토리</span><span class="category-count">(1)</span></a>
+          </nav>
+        </div>
+      </div>
+
+      <!-- 방문자 수 (GoatCounter 를 켜면 보인다, assets/skin/lb.js) -->
+      <div class="sidebar-section lb-visitors" id="lbVisitors" hidden>
+        <span class="sidebar-section-title">방문자</span>
+        <div class="lb-visitors-row"><span>오늘</span><b id="lbVisitorsToday">-</b></div>
+        <div class="lb-visitors-row"><span>전체</span><b id="lbVisitorsTotal">-</b></div>
+      </div>
+
+      <div class="sidebar-section">
+        <span class="sidebar-section-title">내 다른 블로그</span>
+        <a href="https://life-in-beta.tistory.com/" target="_blank" rel="noopener" class="sidebar-link sidebar-blog">
+          <span class="sidebar-blog-badge" aria-hidden="true">L</span>
+          <span class="sidebar-blog-text">
+            <span class="sidebar-blog-name">Life in Beta (티스토리)</span>
+            <span class="sidebar-blog-desc">티스토리, 개발 기록</span>
+          </span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 17 17 7"/><polyline points="8 7 17 7 17 16"/></svg>
+        </a>
+        <a href="https://ilutoo.tistory.com/" target="_blank" rel="noopener" class="sidebar-link sidebar-blog">
+          <span class="sidebar-blog-badge" aria-hidden="true">I</span>
+          <span class="sidebar-blog-text">
+            <span class="sidebar-blog-name">I Love You Too</span>
+            <span class="sidebar-blog-desc">티스토리, 일상 기록</span>
+          </span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 17 17 7"/><polyline points="8 7 17 7 17 16"/></svg>
+        </a>
+        <a href="https://blog.naver.com/ilutoo" target="_blank" rel="noopener" class="sidebar-link sidebar-blog">
+          <span class="sidebar-blog-badge" aria-hidden="true">N</span>
+          <span class="sidebar-blog-text">
+            <span class="sidebar-blog-name">두잇 & 스테이</span>
+            <span class="sidebar-blog-desc">네이버 블로그</span>
+          </span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 17 17 7"/><polyline points="8 7 17 7 17 16"/></svg>
+        </a>
+      </div>
+    </nav>
+
+    <div class="sidebar-footer">
+      <a href="https://github.com/jueundev" target="_blank" rel="noopener" class="sidebar-social" aria-label="GitHub">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+      </a>
+      <a href="/admin/dashboard/" class="sidebar-social sidebar-login" aria-label="관리자 화면">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      </a>
+    </div>
+  </div>
+</aside>
+
+
+<!-- 메인 콘텐츠 영역 -->
+<main class="main-content" id="mainContent">
+  <div class="content-wrapper">
+<article class="post-detail">
+  <header class="post-header">
+    <div class="post-header-meta">
+      <a href="/category/%ED%95%99%EC%8A%B5/Java/" class="post-category-badge">학습/Java</a>
+      <time class="post-date" datetime="2026-12-04T15:00:00+09:00">2026. 12. 4. 15:00</time>
+    </div>
+    <h1 class="post-detail-title">close()에서 난 예외가 원래 예외를 덮을 때 (try-with-resources와 suppressed)</h1>
+    <div class="post-author-row">
+      <span class="post-author">jueundev</span>
+      <div class="post-stats"><a href="#comments">댓글</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- 목차 (skin.js 의 buildTOC 가 채운다) -->
+  <div class="toc-wrapper" id="tocWrapper">
+    <div class="toc-title">목차</div>
+    <nav class="toc" id="toc"></nav>
+  </div>
+
+  <!-- 본문 (대표 사진과 본문 위아래 광고 자리는 _plugins 가 넣는다) -->
+  <div class="post-body" id="postBody">
+<figure class="imageblock alignCenter"><img loading="lazy" src="/assets/img/posts/try-with-resources-suppressed/01_Waterloopbos_24-06-2024._actm._40.jpg" alt="네덜란드 바털로프보스의 수량 조절 밸브. 열었으면 닫는 것까지가 한 작업이다 (출처: Agnes Monkelbaan, 위키미디어 공용, CC BY-SA 4.0)"><figcaption>네덜란드 바털로프보스의 수량 조절 밸브. 열었으면 닫는 것까지가 한 작업이다 (출처: Agnes Monkelbaan, 위키미디어 공용, CC BY-SA 4.0)</figcaption></figure>
+<p>파일을 쓰다가 실패했는데 로그에는 “닫기 실패”만 남아 있다. 정작 왜 쓰기에 실패했는지는 어디에도 없다. finally 블록에서 자원을 닫는 옛 코드에서 볼 수 있는 모습이다. try-with-resources는 이 문제를 suppressed 예외로 푼다. 실험용 자원 클래스 하나로 두 방식이 예외를 어떻게 다루는지 출력으로 비교했다.</p>
+
+<h2 id="실험-환경">실험 환경</h2>
+
+<ul>
+  <li>Windows 11 Pro, JDK 22 (build 22+36)</li>
+  <li>소스 하나를 <code>java SuppressedDemo.java</code>로 실행했다. 스택 트레이스만 줄 수를 줄이려고 javac로 컴파일한 뒤 실행했다.</li>
+</ul>
+
+<h2 id="실험용-자원">실험용 자원</h2>
+
+<p>열 때와 닫을 때 이름을 찍고 설정에 따라 close()에서 예외를 던지는 클래스다.</p>
+
+<pre><code class="language-java">static class Res implements AutoCloseable {
+    private final String name;
+    private final boolean failOnClose;
+
+    Res(String name, boolean failOnClose) {
+        this.name = name;
+        this.failOnClose = failOnClose;
+        System.out.println("  open  " + name);
+    }
+
+    @Override
+    public void close() {
+        System.out.println("  close " + name);
+        if (failOnClose) {
+            throw new IllegalStateException(name + " 닫기 실패");
+        }
+    }
+}
+</code></pre>
+
+<p>잡은 예외는 메시지와 <code>getSuppressed()</code> 배열을 함께 찍었다.</p>
+
+<h2 id="try-finally에서는-원인이-사라진다">try-finally에서는 원인이 사라진다</h2>
+
+<pre><code class="language-java">static void oldStyle() {
+    Res r = new Res("A", true);
+    try {
+        throw new RuntimeException("본문 실패");
+    } finally {
+        r.close();
+    }
+}
+</code></pre>
+
+<pre><code class="language-text">== 1. try-finally ==
+  open  A
+  close A
+  잡힌 예외: A 닫기 실패
+  suppressed 0개: []
+</code></pre>
+
+<p>본문에서 던진 “본문 실패”는 흔적도 없다. JLS 14.20.2에 따르면 finally 블록이 예외로 끝날 때 try 블록에서 진행 중이던 예외는 버려지고 잊힌다. 본문이 실패한 뒤 close()까지 실패하면 밖에 남는 것은 원인에서 한 단계 떨어진 예외뿐이다.</p>
+
+<h2 id="try-with-resources는-원래-예외를-남긴다">try-with-resources는 원래 예외를 남긴다</h2>
+
+<pre><code class="language-java">static void twr() {
+    try (Res r = new Res("A", true)) {
+        throw new RuntimeException("본문 실패");
+    }
+}
+</code></pre>
+
+<pre><code class="language-text">== 2. try-with-resources ==
+  open  A
+  close A
+  잡힌 예외: 본문 실패
+  suppressed 1개: [A 닫기 실패]
+</code></pre>
+
+<p>밖으로 나온 예외는 본문 예외다. close()에서 난 예외는 버려지지 않고 본문 예외의 suppressed 목록에 붙었다. printStackTrace로 찍으면 <code>Suppressed:</code> 줄로 함께 나온다.</p>
+
+<pre><code class="language-text">java.lang.RuntimeException: 본문 실패
+	at SuppressedDemo.twrQuiet(SuppressedDemo.java:145)
+	at SuppressedDemo.main(SuppressedDemo.java:137)
+	Suppressed: java.lang.IllegalStateException: A 닫기 실패
+		at SuppressedDemo$Res.close(SuppressedDemo.java:29)
+		at SuppressedDemo.twrQuiet(SuppressedDemo.java:144)
+		... 1 more
+</code></pre>
+
+<p>스택 트레이스 전체가 로그에 남는다면 원인과 뒷정리 실패를 한 번에 볼 수 있다.</p>
+
+<h3 id="컴파일러가-만든-코드">컴파일러가 만든 코드</h3>
+
+<p>javap로 twr()의 바이트코드를 열면 addSuppressed 호출이 그대로 보인다.</p>
+
+<pre><code class="language-text">      21: astore_1
+      22: aload_0
+      23: invokevirtual #75                 // Method SuppressedDemo$Res.close:()V
+      26: goto          35
+      29: astore_2
+      30: aload_1
+      31: aload_2
+      32: invokevirtual #78                 // Method java/lang/Throwable.addSuppressed:(Ljava/lang/Throwable;)V
+      35: aload_1
+      36: athrow
+</code></pre>
+
+<p>본문 예외를 1번 지역 변수에 잡아 두고 close()를 부른다. close()가 던진 예외는 2번에 받아 <code>본문예외.addSuppressed(닫기예외)</code>를 호출한 다음 본문 예외를 다시 던진다. JLS 14.20.3.1에 실린 변환 코드와 같은 흐름이다.</p>
+
+<h2 id="자원이-여러-개일-때">자원이 여러 개일 때</h2>
+
+<p>A, B, C를 차례로 열고 셋 다 close()에서 실패하게 했다. 본문이 실패하는 경우와 성공하는 경우를 나눠 돌렸다.</p>
+
+<pre><code class="language-java">try (Res a = new Res("A", true);
+     Res b = new Res("B", true);
+     Res c = new Res("C", true)) {
+    System.out.println("  body");
+    throw new RuntimeException("본문 실패"); // 4번 실험에서는 이 줄이 없다
+}
+</code></pre>
+
+<pre><code class="language-text">== 3. 자원 3개, 본문 실패, close 모두 실패 ==
+  open  A
+  open  B
+  open  C
+  body
+  close C
+  close B
+  close A
+  잡힌 예외: 본문 실패
+  suppressed 3개: [C 닫기 실패, B 닫기 실패, A 닫기 실패]
+</code></pre>
+
+<p>4번 실험의 open, close 줄은 3번과 똑같고 마지막 두 줄만 다르다.</p>
+
+<pre><code class="language-text">  잡힌 예외: C 닫기 실패
+  suppressed 2개: [B 닫기 실패, A 닫기 실패]
+</code></pre>
+
+<p>닫는 순서는 연 순서의 반대다. JLS도 자원을 초기화한 순서의 역순으로 닫는다고 정한다. 버퍼가 파일 스트림을 감싸는 경우처럼 뒤에 연 자원이 앞의 자원에 기대는 일이 많으니 안쪽부터 닫는 편이 자연스럽다.</p>
+
+<p>본문이 성공하면 주인공이 바뀐다. 가장 먼저 닫힌 C의 예외가 밖으로 나가고 B, A의 예외가 C 아래에 붙는다.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>상황</th>
+      <th>밖으로 나가는 예외</th>
+      <th>suppressed</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>try-with-resources, 본문 실패, close 3개 실패</td>
+      <td>본문 예외</td>
+      <td>C, B, A 순서</td>
+    </tr>
+    <tr>
+      <td>try-with-resources, 본문 성공, close 3개 실패</td>
+      <td>C의 close 예외</td>
+      <td>B, A 순서</td>
+    </tr>
+    <tr>
+      <td>try-finally, 본문 실패, close 실패</td>
+      <td>close 예외</td>
+      <td>없음, 본문 예외는 사라짐</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="자원-생성이-실패하면">자원 생성이 실패하면</h2>
+
+<p>두 번째 자원의 생성자에서 예외가 나게 바꿨다.</p>
+
+<pre><code class="language-text">== 5. 두 번째 자원 생성 실패 ==
+  open  A
+  open  B 실패
+  close A
+  잡힌 예외: B 열기 실패
+  suppressed 0개: []
+</code></pre>
+
+<p>이미 열린 A는 닫히고 C는 아예 만들어지지 않는다. 본문도 실행되지 않는다. JLS는 자원 초기화가 실패하면 그때까지 초기화된 자원을 모두 닫는다고 적고 있다.</p>
+
+<h2 id="null-자원">null 자원</h2>
+
+<pre><code class="language-java">try (Res a = new Res("A", false);
+     Res nothing = null) {
+    System.out.println("  body, nothing = " + nothing);
+}
+</code></pre>
+
+<pre><code class="language-text">== 6. null 자원 ==
+  open  A
+  body, nothing = null
+  close A
+  NPE 없이 끝남
+</code></pre>
+
+<p>NullPointerException은 나지 않는다. JLS는 null이 아닌 값으로 초기화된 자원만 닫는다고 정하고 있고 변환 코드에도 close() 앞에 null 검사가 들어 있다. 조건에 따라 자원이 없을 수도 있는 코드라면 이 성질을 그대로 쓸 수 있다.</p>
+
+<h2 id="catch와-finally는-언제-도나">catch와 finally는 언제 도나</h2>
+
+<pre><code class="language-java">try (Res a = new Res("A", false)) {
+    System.out.println("  body");
+    throw new RuntimeException("본문 실패");
+} catch (RuntimeException e) {
+    System.out.println("  catch: " + e.getMessage());
+} finally {
+    System.out.println("  finally");
+}
+</code></pre>
+
+<pre><code class="language-text">== 7. catch, finally 순서 ==
+  open  A
+  body
+  close A
+  catch: 본문 실패
+  finally
+</code></pre>
+
+<p>catch에 들어왔을 때 자원은 이미 닫혀 있다. JLS 14.20.3.2는 catch나 finally가 붙은 try-with-resources를 바깥 try 안에 기본 try-with-resources를 넣은 모양으로 번역한다. 괄호 안에 선언한 변수는 범위가 try 블록이라 catch에서는 이름조차 보이지 않는다. 롤백처럼 자원이 살아 있어야 하는 처리는 try 블록 안에 두거나 try를 한 겹 더 감싼다.</p>
+
+<h2 id="java-9부터는-변수만-넣어도-된다">Java 9부터는 변수만 넣어도 된다</h2>
+
+<pre><code class="language-java">Res outer = new Res("OUTER", false);
+try (outer) {
+    System.out.println("  body");
+}
+</code></pre>
+
+<pre><code class="language-text">  open  OUTER
+  body
+  close OUTER
+</code></pre>
+
+<p>JEP 213(Milling Project Coin)으로 들어온 문법이다. final이거나 사실상 final인 변수만 쓸 수 있다. 이 방식은 catch에서도 outer라는 이름이 보이지만 그 시점에는 이미 닫힌 자원이다.</p>
+
+<h2 id="감싼-스트림의-생성자가-실패하면-안쪽이-샌다">감싼 스트림의 생성자가 실패하면 안쪽이 샌다</h2>
+
+<p>try-with-resources가 닫는 대상은 괄호 안에 선언한 변수뿐이다. <code>new BufferedWriter(new FileWriter(f))</code>처럼 한 줄로 감싸면 안쪽 FileWriter는 변수가 아니다. 감싸는 생성자가 예외를 던지면 FileWriter는 아무도 닫지 않는다.</p>
+
+<p>BufferedWriter는 버퍼 크기가 0 이하이면 IllegalArgumentException을 던진다. 이걸로 실패를 일부러 만든 다음 파일을 지워 봤다. 이 PC에서는 열린 파일을 지우려 하면 실패하므로 닫혔는지 바로 알 수 있다.</p>
+
+<pre><code class="language-java">// 1) 한 줄로 감싼 경우
+try (BufferedWriter w = new BufferedWriter(new FileWriter(f1.toFile()), 0)) {
+    w.write("x");
+} catch (IllegalArgumentException e) { /* 메시지 출력 */ }
+tryDelete(f1);
+
+// 2) 안쪽 자원을 따로 선언한 경우
+try (FileWriter fw = new FileWriter(f2.toFile());
+     BufferedWriter w = new BufferedWriter(fw, 0)) {
+    w.write("x");
+} catch (IllegalArgumentException e) { /* 메시지 출력 */ }
+tryDelete(f2);
+</code></pre>
+
+<pre><code class="language-text">== 1. 감싸는 생성자가 실패하면 안쪽 자원은 누가 닫나 ==
+  IllegalArgumentException: Buffer size &lt;= 0
+  삭제 실패: FileSystemException: tmp\a.txt: 다른 프로세스가 파일을 사용 중이기 때문에 프로세스가 액세스 할 수 없습니다
+
+== 2. 안쪽 자원을 따로 선언하면 ==
+  IllegalArgumentException: Buffer size &lt;= 0
+  삭제 성공: 파일이 닫혀 있었다
+</code></pre>
+
+<p>첫 번째 FileWriter는 삭제를 시도한 시점까지 파일을 잡고 있었다. 버퍼 크기 0은 억지로 만든 실패지만 생성자에서 예외를 던지는 감싸기 클래스는 표준 라이브러리에도 있다. GZIPInputStream 생성자는 GZIP 형식 오류가 있으면 ZipException을 던진다고 문서에 적혀 있다. 자원을 하나씩 따로 선언해 두면 생성에 성공한 것만 빠짐없이 닫힌다.</p>
+
+<h2 id="try-with-resources를-쓸-수-없을-때">try-with-resources를 쓸 수 없을 때</h2>
+
+<p>finally에서 직접 닫아야 하는 코드라면 같은 동작을 손으로 만들 수 있다.</p>
+
+<pre><code class="language-java">Res r = new Res();
+Throwable primary = null;
+try {
+    throw new RuntimeException("본문 실패");
+} catch (Throwable t) {
+    primary = t;
+    throw t;
+} finally {
+    if (primary != null) {
+        try {
+            r.close();
+        } catch (Throwable closeEx) {
+            primary.addSuppressed(closeEx);
+        }
+    } else {
+        r.close();
+    }
+}
+</code></pre>
+
+<pre><code class="language-text">잡힌 예외: 본문 실패, suppressed: 닫기 실패
+</code></pre>
+
+<p>addSuppressed와 getSuppressed에 대해 확인한 동작도 남겨 둔다.</p>
+
+<pre><code class="language-text">== 2. 자기 자신을 addSuppressed ==
+IllegalArgumentException: Self-suppression not permitted
+
+== 3. enableSuppression=false로 만든 예외 ==
+getSuppressed().length = 0
+
+== 4. getSuppressed()는 매번 새 배열 ==
+배열을 바꾼 뒤 다시 읽기: one, 같은 배열인가 = false
+</code></pre>
+
+<ul>
+  <li>예외가 자기 자신을 suppressed로 넣으려 하면 IllegalArgumentException이 난다.</li>
+  <li><code>Throwable(String, Throwable, boolean enableSuppression, boolean writableStackTrace)</code> 생성자에 enableSuppression=false를 넘긴 예외는 addSuppressed를 조용히 무시한다.</li>
+  <li>getSuppressed()는 부를 때마다 새 배열을 돌려준다. 받은 배열을 고쳐도 예외 객체는 바뀌지 않는다.</li>
+</ul>
+
+<p>Suppressed 줄이 로그에 남는지는 로깅 설정에 달려 있다. Logback 기본 패턴으로 위 예외를 찍었을 때 <code>Suppressed:</code> 줄이 어떻게 나오는지는 아직 확인하지 않았고 다음 실험으로 남겨 둔다.</p>
+
+<h2 id="참고">참고</h2>
+
+<ul>
+  <li><a href="https://docs.oracle.com/javase/specs/jls/se22/html/jls-14.html#jls-14.20.2">JLS 22, 14.20.2 Execution of try-finally and try-catch-finally</a></li>
+  <li><a href="https://docs.oracle.com/javase/specs/jls/se22/html/jls-14.html#jls-14.20.3">JLS 22, 14.20.3 try-with-resources</a></li>
+  <li><a href="https://docs.oracle.com/en/java/javase/22/docs/api/java.base/java/lang/Throwable.html">Throwable (Java SE 22 API)</a></li>
+  <li><a href="https://docs.oracle.com/en/java/javase/22/docs/api/java.base/java/lang/AutoCloseable.html">AutoCloseable (Java SE 22 API)</a></li>
+  <li><a href="https://docs.oracle.com/en/java/javase/22/docs/api/java.base/java/util/zip/GZIPInputStream.html">GZIPInputStream (Java SE 22 API)</a></li>
+  <li><a href="https://openjdk.org/jeps/213">JEP 213: Milling Project Coin</a></li>
+</ul>
+
+  </div>
+  <div class="post-tags">
+    <a href="/tag/try-with-resources/" rel="tag">try-with-resources</a>
+    <a href="/tag/suppressed/" rel="tag">suppressed</a>
+    <a href="/tag/AutoCloseable/" rel="tag">AutoCloseable</a>
+    <a href="/tag/%EC%98%88%EC%99%B8%20%EC%B2%98%EB%A6%AC/" rel="tag">예외 처리</a>
+  </div>
+
+  <div class="post-share">
+    <button class="share-btn icon-btn" onclick="copyLink()" aria-label="링크 복사" title="링크 복사">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+    </button>
+  </div>
+
+  <!-- 블로그 소개 칸 -->
+  <aside class="author-card" aria-label="블로그 소개">
+    <img class="author-card-avatar" src="/assets/skin/favicon-192.png" alt="" width="52" height="52">
+    <div class="author-card-body">
+      <a href="/" class="author-card-name">Life in Beta</a>
+      <p class="author-card-desc">연습을 실전처럼, 실전을 연습처럼!</p>
+      <div class="author-card-links">
+        <a href="https://github.com/jueundev" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://life-in-beta.tistory.com/" target="_blank" rel="noopener">Life in Beta (티스토리)</a>
+        <a href="https://ilutoo.tistory.com/" target="_blank" rel="noopener">I Love You Too</a>
+        <a href="https://blog.naver.com/ilutoo" target="_blank" rel="noopener">두잇 & 스테이</a>
+        <a href="/feed.xml">RSS</a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 이전/다음 글 -->
+  <nav class="post-navigation">
+    <a href="/posts/hashset-mutable-key/" class="post-nav-link prev">
+      <span class="nav-label">이전 글</span>
+      <span class="nav-title">HashSet에 넣은 객체를 바꾸면 contains가 false가 되는 이유</span>
+    </a>
+    <a href="/posts/java-time-timezone/" class="post-nav-link next">
+      <span class="nav-label">다음 글</span>
+      <span class="nav-title">서버 시간대가 UTC면 시각이 9시간 어긋나는 이유 (LocalDateTime과 Instant)</span>
+    </a>
+  </nav>
+  <div class="another_category another_category_color_gray">
+    <h4>'<a href="/category/%ED%95%99%EC%8A%B5/Java/">학습/Java</a>' 카테고리의 다른 글</h4>
+    <table><tbody><tr><th><a href="/posts/parallelstream-forkjoinpool/">parallelStream에 블로킹 작업을 넣으면 느린 이유 (공용 ForkJoinPool)</a>&nbsp;&nbsp;<span>(2026.12.04)</span></th><td></td></tr><tr><th><a href="/posts/java-time-timezone/">서버 시간대가 UTC면 시각이 9시간 어긋나는 이유 (LocalDateTime과 Instant)</a>&nbsp;&nbsp;<span>(2026.12.04)</span></th><td></td></tr><tr><th><a href="/posts/hashset-mutable-key/">HashSet에 넣은 객체를 바꾸면 contains가 false가 되는 이유</a>&nbsp;&nbsp;<span>(2026.12.04)</span></th><td></td></tr></tbody></table>
+  </div>
+  
+<section class="comments-section lb-comments" id="comments">
+  <div class="comments-header">
+    <h3>댓글</h3>
+  </div>
+  <p class="lb-comments-note">GitHub 계정으로 로그인하면 댓글과 공감을 남길 수 있습니다.</p>
+  <div class="giscus" id="giscusMount"
+       data-repo="jueundev/jueundev.github.io"
+       data-repo-id="R_kgDOWGvmmA"
+       data-category="Announcements"
+       data-category-id="DIC_kwDOWGvmmM4DMpln"
+       data-mapping="pathname"></div>
+</section>
+
+</article>
+
+  </div>
+</main>
+
+<!-- 푸터 -->
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <img src="/assets/skin/favicon-192.png" alt="" width="34" height="34">
+      <div>
+        <a href="/" class="footer-title">Life in Beta</a>
+        <p class="footer-desc">연습을 실전처럼, 실전을 연습처럼!</p>
+      </div>
+    </div>
+    <nav class="footer-links" aria-label="바로가기">
+      <a href="/">홈</a>
+      <a href="/guestbook/">방명록</a>
+      <a href="/about/">소개</a>
+      <a href="/privacy/">개인정보처리방침</a>
+      <a href="/feed.xml">RSS</a>
+      <a href="https://github.com/jueundev" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+  <div class="footer-bottom">
+    <p class="footer-copy"><span>Copyright © <span class="footer-year">2026</span> Life in Beta. All rights reserved.</span><span class="lb-total-visits" id="lbFooterVisits" hidden>누적 방문 <b id="lbFooterVisitsNum">-</b></span><span>Made by jueundev</span></p>
+  </div>
+</footer>
+
+<!-- 스크롤 탑 버튼 -->
+<button class="scroll-top" id="scrollTop" aria-label="맨 위로">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg>
+</button>
+
+
+<script>window.SKIN_BASE = '/assets/skin/';</script>
+<script src="/assets/skin/skin.js"></script>
+<script src="/assets/skin/lb.js"></script>
+</body>
+</html>

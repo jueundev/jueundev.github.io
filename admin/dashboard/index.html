@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>관리자 화면 | Life in Beta</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css" crossorigin="anonymous">
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#3182f6; --danger:#f85149; --ok:#3fb950; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f6f8fa; --panel:#ffffff; --line:#d0d7de; --text:#1f2328; --muted:#656d76; --danger:#cf222e; --ok:#1a7f37; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.6 'Pretendard', -apple-system, sans-serif; }
+  header { display:flex; align-items:center; gap:16px; padding:14px 20px; border-bottom:1px solid var(--line); background:var(--panel); position:sticky; top:0; z-index:2; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:17px; }
+  header a { color:var(--muted); text-decoration:none; font-size:14px; }
+  header a:hover { color:var(--text); }
+  header .sp { flex:1; }
+  main { max-width:1080px; margin:0 auto; padding:20px 16px 60px; }
+  nav.tabs { display:flex; gap:6px; margin-bottom:18px; flex-wrap:wrap; }
+  nav.tabs button { background:var(--panel); color:var(--muted); border:1px solid var(--line); border-radius:8px; padding:7px 14px; font:inherit; cursor:pointer; }
+  nav.tabs button.on { color:var(--text); border-color:var(--accent); }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:16px; overflow-x:auto; }
+  .panel h2 { margin:0 0 12px; font-size:16px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(180px, 1fr)); gap:12px; }
+  .stat b { display:block; font-size:26px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:13px; }
+  td a { color:var(--accent); text-decoration:none; }
+  .tag { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; border:1px solid var(--line); color:var(--muted); }
+  .tag.ok { color:var(--ok); border-color:var(--ok); }
+  .tag.off { color:var(--danger); border-color:var(--danger); }
+  button.act { background:none; border:1px solid var(--line); color:var(--text); border-radius:6px; padding:3px 9px; font:inherit; font-size:12.5px; cursor:pointer; margin:2px 4px 2px 0; }
+  button.act:hover { border-color:var(--accent); }
+  button.act.danger:hover { border-color:var(--danger); color:var(--danger); }
+  input[type=password] { width:100%; max-width:520px; padding:9px 11px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); font:inherit; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  .primary { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:9px 16px; font:inherit; cursor:pointer; }
+  .avatar { width:22px; height:22px; border-radius:50%; vertical-align:middle; margin-right:6px; }
+  .body { max-width:460px; white-space:pre-wrap; word-break:break-word; }
+  .minimized { opacity:.55; }
+  #msg { min-height:22px; margin:8px 0; font-size:14px; }
+  #msg.err { color:var(--danger); }
+  [hidden] { display:none !important; }
+  ul.links { margin:0; padding-left:18px; }
+  ul.links li { margin:4px 0; }
+  ul.links a { color:var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Life in Beta 관리자 화면</h1>
+  <a href="/">Life in Beta 보기</a>
+  <a href="https://jueundev.github.io/ilutoo/">I Love You Too 보기</a>
+  <a href="/admin/">Life in Beta 글쓰기</a>
+  <a href="https://jueundev.github.io/ilutoo/admin/">I Love You Too 글쓰기</a>
+  <span class="sp"></span>
+  <a href="#" id="logout" hidden>토큰 지우기</a>
+</header>
+<main>
+  <section class="panel" id="login">
+    <h2>GitHub 토큰으로 들어가기</h2>
+    <p class="muted">이 화면은 GitHub API로 글, 댓글, 회원(댓글 단 사용자)을 관리합니다. 토큰은 이 브라우저에만 저장되고 GitHub API 호출에만 씁니다.<br>
+    GitHub 설정 &gt; Developer settings &gt; Fine-grained tokens 에서 만들고, 아래 권한을 줍니다.</p>
+    <ul class="muted">
+      <li>Repository access: <code>jueundev/blog</code>, <code>jueundev/ilutoo-blog</code>, <code>jueundev/jueundev.github.io</code></li>
+      <li>Repository permissions: Contents 읽기/쓰기(글쓰기 화면과 같이 쓸 때), Discussions 읽기/쓰기, Metadata 읽기</li>
+      <li>Account permissions: Block another user 읽기/쓰기 (회원 차단을 쓸 때)</li>
+    </ul>
+    <input type="password" id="tokenInput" placeholder="github_pat_..." autocomplete="off" aria-label="GitHub 토큰">
+    <div class="row"><button class="primary" id="saveToken">들어가기</button></div>
+  </section>
+
+  <div id="app" hidden>
+    <nav class="tabs" role="tablist">
+      <button data-tab="home" class="on">요약</button>
+      <button data-tab="posts">글</button>
+      <button data-tab="tistory">티스토리 옮기기</button>
+      <button data-tab="comments">댓글</button>
+      <button data-tab="members">회원</button>
+      <button data-tab="stats">통계와 검색 등록</button>
+    </nav>
+    <div id="msg"></div>
+
+    <section data-pane="home">
+      <div class="grid">
+        <div class="panel stat"><span class="muted">Life in Beta 글</span><b id="sPostsLib">-</b><span class="muted" id="sPostsLibPub"></span></div>
+        <div class="panel stat"><span class="muted">I Love You Too 글</span><b id="sPostsIlu">-</b><span class="muted" id="sPostsIluPub"></span></div>
+        <div class="panel stat"><span class="muted">댓글</span><b id="sComments">-</b><span class="muted" id="sCommentsHidden"></span></div>
+        <div class="panel stat"><span class="muted">회원 (댓글 단 사용자)</span><b id="sMembers">-</b><span class="muted" id="sBlocked"></span></div>
+      </div>
+      <div class="panel">
+        <h2>최근 댓글</h2>
+        <table><tbody id="recentComments"></tbody></table>
+      </div>
+    </section>
+
+    <section data-pane="posts" hidden>
+      <div class="panel">
+        <h2>글</h2>
+        <p class="muted">공개를 바꾸거나 고치려면 "편집"을 눌러 글쓰기 화면에서 바꿉니다. 저장하면 2~3분 뒤 블로그에 반영됩니다.</p>
+        <table>
+          <thead><tr><th>블로그</th><th>제목</th><th>날짜</th><th>카테고리</th><th>상태</th><th></th></tr></thead>
+          <tbody id="postRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section data-pane="tistory" hidden>
+      <div class="panel">
+        <h2>티스토리로 옮기기</h2>
+        <p class="muted">버튼을 누르면 클립보드에 복사됩니다. 티스토리 글쓰기에서 오른쪽 위 모드를 HTML로 바꿔 본문을 붙여 넣거나, 마크다운 모드에 마크다운을 붙여 넣습니다. 사진은 이 블로그 주소로 들어가니, 티스토리에 따로 올리려면 사진을 바꿔 넣으세요.<br>
+        "옮김" 표시는 비공개 원본 저장소(jueundev/blog)의 Docs/tistory-moved.json 에만 저장되어 토큰을 가진 사람만 봅니다.</p>
+        <table>
+          <thead><tr><th>옮김</th><th>블로그</th><th>제목</th><th>카테고리</th><th>복사</th><th>티스토리</th></tr></thead>
+          <tbody id="moveRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section data-pane="comments" hidden>
+      <div class="panel">
+        <h2>댓글과 방명록</h2>
+        <p class="muted">숨기기는 댓글을 접어 두고(스팸으로 표시), 지우기는 되돌릴 수 없습니다.</p>
+        <table>
+          <thead><tr><th>글</th><th>작성자</th><th>내용</th><th>시각</th><th></th></tr></thead>
+          <tbody id="commentRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section data-pane="members" hidden>
+      <div class="panel">
+        <h2>회원</h2>
+        <p class="muted">댓글과 방명록에 글을 남긴 GitHub 사용자입니다. 차단하면 이 계정 소유 저장소(댓글 포함)에 더는 글을 남기지 못합니다.</p>
+        <table>
+          <thead><tr><th>사용자</th><th>댓글 수</th><th>마지막 댓글</th><th>상태</th><th></th></tr></thead>
+          <tbody id="memberRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section data-pane="stats" hidden>
+      <div class="panel">
+        <h2>방문 통계</h2>
+        <ul class="links">
+          <li><a href="https://analytics.google.com/" target="_blank" rel="noopener">Google Analytics 4</a> <span class="muted">방문자, 유입 경로, 많이 본 글 (아직 측정 ID 없음)</span></li>
+          <li>GoatCounter <span class="muted">누적 방문 수와 리퍼러 (아직 코드 없음)</span></li>
+          <li><a href="https://www.google.com/adsense/" target="_blank" rel="noopener">Google AdSense</a> <span class="muted">광고 수익과 사이트 승인 상태</span></li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h2>검색 등록</h2>
+        <ul class="links">
+          <li><a href="https://search.google.com/search-console" target="_blank" rel="noopener">Google Search Console</a> <span class="muted">사이트맵: https://jueundev.github.io/sitemap.xml, https://jueundev.github.io/ilutoo/sitemap.xml</span></li>
+          <li><a href="https://searchadvisor.naver.com/" target="_blank" rel="noopener">네이버 서치어드바이저</a> <span class="muted">사이트 등록, 사이트맵과 RSS(https://jueundev.github.io/feed.xml, https://jueundev.github.io/ilutoo/feed.xml) 제출</span></li>
+          <li><a href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster Tools</a></li>
+        </ul>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var OWNER = 'jueundev';
+  var BLOGS = [
+    { key: 'lib', name: 'Life in Beta', repo: 'blog', site: 'https://jueundev.github.io', cms: 'https://jueundev.github.io/admin/#/collections/posts/entries/', tistory: 'https://life-in-beta.tistory.com/manage/newpost/?type=post' },
+    { key: 'ilu', name: 'I Love You Too', repo: 'ilutoo-blog', site: 'https://jueundev.github.io/ilutoo', cms: 'https://jueundev.github.io/ilutoo/admin/#/collections/posts/entries/', tistory: 'https://ilutoo.tistory.com/manage/newpost/?type=post' }
+  ];
+  // 티스토리 옮김 표시를 두는 곳 (비공개 원본 저장소, 빌드와 배포에서 빠지는 Docs 폴더)
+  var MOVED = { repo: 'blog', path: 'Docs/tistory-moved.json' };
+  var DISCUSSION_REPO = 'jueundev.github.io';
+  var KEY = 'lb-admin-token';
+  var token = null;
+  try { token = localStorage.getItem(KEY); } catch (e) {}
+
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function msg(t, err) { var m = $('msg'); m.textContent = t || ''; m.className = err ? 'err' : ''; }
+  function when(iso) { var d = new Date(iso); return d.getFullYear() + '. ' + (d.getMonth() + 1) + '. ' + d.getDate() + '. ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+
+  function gql(query, variables) {
+    return fetch('https://api.github.com/graphql', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: query, variables: variables || {} })
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.errors) throw new Error(j.errors.map(function (e) { return e.message; }).join(', '));
+      if (!j.data) throw new Error(j.message || '응답 없음');
+      return j.data;
+    });
+  }
+  function rest(method, path) {
+    return fetch('https://api.github.com' + path, {
+      method: method,
+      headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' }
+    }).then(function (r) {
+      if (r.status === 204) return null;
+      if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) { throw new Error((j && j.message) || ('HTTP ' + r.status)); });
+      return r.json();
+    });
+  }
+
+  // 글 머리말 읽기 (title, date, published, categories)
+  function front(text) {
+    var m = /^---\s*\n([\s\S]*?)\n---/.exec(String(text || '').replace(/\r\n/g, '\n'));
+    var out = {};
+    if (!m) return out;
+    m[1].split('\n').forEach(function (line) {
+      var k = /^([A-Za-z_]+):\s*(.*)$/.exec(line);
+      if (!k) return;
+      var v = k[2].trim();
+      if (/^".*"$/.test(v)) { try { v = JSON.parse(v); } catch (e) {} }
+      else if (/^\[.*\]$/.test(v)) { try { v = JSON.parse(v); } catch (e) { v = v.slice(1, -1).split(',').map(function (s) { return s.trim(); }); } }
+      out[k[1]] = v;
+    });
+    return out;
+  }
+
+  var state = { posts: [], comments: [], blocked: {}, moved: {}, movedSha: null };
+
+  // --- 티스토리 옮김 표시 (Docs/tistory-moved.json: { "<블로그>/<파일>": { "at": "YYYY-MM-DD" } }) ---
+  function b64decode(s) { return decodeURIComponent(escape(atob(String(s).replace(/\s/g, '')))); }
+  function b64encode(s) { return btoa(unescape(encodeURIComponent(s))); }
+  function loadMoved() {
+    return rest('GET', '/repos/' + OWNER + '/' + MOVED.repo + '/contents/' + MOVED.path).then(function (j) {
+      state.movedSha = j.sha;
+      try { state.moved = JSON.parse(b64decode(j.content)) || {}; } catch (e) { state.moved = {}; }
+    }).catch(function () { state.moved = {}; state.movedSha = null; });
+  }
+  function saveMoved() {
+    var body = { message: 'docs: 티스토리 옮김 표시 갱신', content: b64encode(JSON.stringify(state.moved, null, 1) + '\n') };
+    if (state.movedSha) body.sha = state.movedSha;
+    return fetch('https://api.github.com/repos/' + OWNER + '/' + MOVED.repo + '/contents/' + MOVED.path, {
+      method: 'PUT',
+      headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.message || ('HTTP ' + r.status)); state.movedSha = j.content.sha; }); });
+  }
+
+  // --- 복사할 내용 만들기 ---
+  function absolutize(text, site) {
+    // 마크다운과 HTML 안의 /assets/... 사진 주소를 블로그 전체 주소로 바꾼다
+    var base = site.replace(/\/$/, '');
+    return String(text).replace(/(\]\(|src=")\/(?!\/)/g, function (m, p) { return p + base + '/'; });
+  }
+  function markdownOf(p) {
+    var body = String(p.text).replace(/\r\n/g, '\n').replace(/^---\s*\n[\s\S]*?\n---\s*\n/, '');
+    var f = front(p.text);
+    var cover = '';
+    var m = /\n\s*path:\s*(\S+)/.exec(String(p.text).split(/\n---/)[0] + '\n');
+    if (m) cover = '![' + (/\n\s*alt:\s*(.*)/.exec(String(p.text).split(/\n---/)[0] + '\n') || ['', ''])[1].replace(/^"|"$/g, '') + '](' + m[1] + ')\n\n';
+    return absolutize(cover + body.replace(/\{:[^}]*\}/g, ''), p.blog.site).trim() + '\n';
+  }
+  function htmlOf(p) {
+    var url = p.blog.site + '/posts/' + encodeURIComponent(p.slug) + '/';
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error('공개된 글 페이지를 찾지 못했습니다'); return r.text(); }).then(function (html) {
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var body = doc.getElementById('postBody');
+      if (!body) throw new Error('본문을 찾지 못했습니다');
+      body.querySelectorAll('.ad-slot, script, ins').forEach(function (n) { n.remove(); });
+      body.querySelectorAll('img[loading]').forEach(function (n) { n.removeAttribute('loading'); });
+      return absolutize(body.innerHTML.trim(), p.blog.site) + '\n';
+    });
+  }
+  function copyText(t) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t);
+    var ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } finally { ta.remove(); }
+    return Promise.resolve();
+  }
+  function movedKey(p) { return p.blog.key + '/' + p.file; }
+
+  function renderMove() {
+    $('moveRows').innerHTML = state.posts.map(function (p, i) {
+      var mv = state.moved[movedKey(p)];
+      return '<tr class="' + (mv ? 'minimized' : '') + '">' +
+        '<td><label><input type="checkbox" data-move="' + i + '"' + (mv ? ' checked' : '') + '> ' + (mv ? esc(mv.at || '') : '') + '</label></td>' +
+        '<td>' + esc(p.blog.name) + '</td><td>' + esc(p.title) + '</td><td>' + esc(p.cats.replace('/', ' > ')) + '</td>' +
+        '<td><button class="act" data-copy="title" data-i="' + i + '">제목</button>' +
+        '<button class="act" data-copy="tags" data-i="' + i + '">태그</button>' +
+        '<button class="act" data-copy="html" data-i="' + i + '"' + (p.published ? '' : ' disabled title="공개된 글만 HTML 을 만들 수 있습니다"') + '>HTML 본문</button>' +
+        '<button class="act" data-copy="md" data-i="' + i + '">마크다운</button></td>' +
+        '<td><a href="' + esc(p.blog.tistory) + '" target="_blank" rel="noopener">글쓰기 열기</a></td></tr>';
+    }).join('') || '<tr><td class="muted">글이 없습니다.</td></tr>';
+  }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-copy]');
+    if (!b) return;
+    var p = state.posts[+b.getAttribute('data-i')];
+    var kind = b.getAttribute('data-copy');
+    var job = kind === 'title' ? Promise.resolve(p.title)
+      : kind === 'tags' ? Promise.resolve(p.tags.join(', '))
+      : kind === 'md' ? Promise.resolve(markdownOf(p))
+      : htmlOf(p);
+    job.then(copyText).then(function () { msg('"' + p.title + '" ' + b.textContent + ' 을(를) 복사했습니다.'); })
+       .catch(function (err) { msg('복사하지 못했습니다: ' + err.message, true); });
+  });
+  document.addEventListener('change', function (e) {
+    var c = e.target.closest('input[data-move]');
+    if (!c) return;
+    var p = state.posts[+c.getAttribute('data-move')];
+    var k = movedKey(p);
+    var d = new Date();
+    if (c.checked) state.moved[k] = { at: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), title: p.title };
+    else delete state.moved[k];
+    c.disabled = true;
+    saveMoved().then(function () { msg('옮김 표시를 저장했습니다.'); renderMove(); })
+      .catch(function (err) { c.checked = !c.checked; c.disabled = false; msg('저장하지 못했습니다: ' + err.message, true); });
+  });
+
+  function loadPosts() {
+    var q = 'query($o:String!,$n:String!){ repository(owner:$o,name:$n){ object(expression:"main:_posts"){ ... on Tree { entries { name object { ... on Blob { text } } } } } } }';
+    return Promise.all(BLOGS.map(function (b) {
+      return gql(q, { o: OWNER, n: b.repo }).then(function (d) {
+        var tree = d.repository && d.repository.object;
+        return ((tree && tree.entries) || []).filter(function (e) { return /\.md$/.test(e.name); }).map(function (e) {
+          var f = front(e.object && e.object.text);
+          var slug = e.name.replace(/^\d{4}-\d{2}-\d{2}-/, '').replace(/\.md$/, '');
+          return { blog: b, file: e.name, slug: slug, text: (e.object && e.object.text) || '', tags: Array.isArray(f.tags) ? f.tags : [], title: f.title || e.name, date: String(f.date || e.name.slice(0, 10)), cats: Array.isArray(f.categories) ? f.categories.join('/') : (f.categories || ''), published: String(f.published) !== 'false' };
+        });
+      });
+    })).then(function (lists) {
+      state.posts = [].concat.apply([], lists).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+    });
+  }
+
+  function loadComments() {
+    var q = 'query($o:String!,$n:String!){ repository(owner:$o,name:$n){ discussions(first:50, orderBy:{field:UPDATED_AT, direction:DESC}){ nodes { title url comments(first:50){ nodes { id url bodyText createdAt isMinimized author { login avatarUrl url } replies(first:30){ nodes { id url bodyText createdAt isMinimized author { login avatarUrl url } } } } } } } } }';
+    return gql(q, { o: OWNER, n: DISCUSSION_REPO }).then(function (d) {
+      var out = [];
+      d.repository.discussions.nodes.forEach(function (disc) {
+        disc.comments.nodes.forEach(function (c) {
+          out.push(Object.assign({ where: disc.title, reply: false }, c));
+          (c.replies.nodes || []).forEach(function (r) { out.push(Object.assign({ where: disc.title, reply: true }, r)); });
+        });
+      });
+      state.comments = out.sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; });
+    });
+  }
+
+  function loadBlocked() {
+    return rest('GET', '/user/blocks?per_page=100').then(function (list) {
+      state.blocked = {};
+      (list || []).forEach(function (u) { state.blocked[u.login] = true; });
+    }).catch(function () { state.blocked = null; });
+  }
+
+  function wherePage(title) {
+    // giscus pathname 방식은 글 주소를 토론 제목으로 쓴다 (예: posts/abc/, ilutoo/posts/abc/)
+    var t = String(title || '');
+    if (t === 'guestbook') return { label: 'Life in Beta 방명록', url: 'https://jueundev.github.io/guestbook/' };
+    if (t === 'ilutoo-guestbook') return { label: 'I Love You Too 방명록', url: 'https://jueundev.github.io/ilutoo/guestbook/' };
+    var path = t.replace(/^\/+/, '');
+    var blog = /^ilutoo\//.test(path) ? 'I Love You Too' : 'Life in Beta';
+    var name = path.replace(/^ilutoo\//, '').replace(/^posts\//, '').replace(/\/$/, '');
+    try { name = decodeURIComponent(name); } catch (e) {}
+    return { label: blog + ' / ' + name, url: 'https://jueundev.github.io/' + path };
+  }
+
+  function memberList() {
+    var by = {};
+    state.comments.forEach(function (c) {
+      if (!c.author) return;
+      var m = by[c.author.login] || (by[c.author.login] = { login: c.author.login, avatar: c.author.avatarUrl, url: c.author.url, count: 0, last: c.createdAt });
+      m.count++;
+      if (c.createdAt > m.last) m.last = c.createdAt;
+    });
+    if (state.blocked) Object.keys(state.blocked).forEach(function (l) { if (!by[l]) by[l] = { login: l, avatar: '', url: 'https://github.com/' + l, count: 0, last: '' }; });
+    return Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return a.last < b.last ? 1 : -1; });
+  }
+
+  function commentRow(c) {
+    var w = wherePage(c.where);
+    var a = c.author || { login: '(탈퇴한 사용자)', avatarUrl: '', url: '#' };
+    return '<tr class="' + (c.isMinimized ? 'minimized' : '') + '">' +
+      '<td><a href="' + esc(w.url) + '" target="_blank" rel="noopener">' + esc(w.label) + '</a>' + (c.reply ? ' <span class="tag">답글</span>' : '') + '</td>' +
+      '<td>' + (a.avatarUrl ? '<img class="avatar" src="' + esc(a.avatarUrl) + '" alt="">' : '') + '<a href="' + esc(a.url) + '" target="_blank" rel="noopener">' + esc(a.login) + '</a></td>' +
+      '<td class="body">' + esc((c.bodyText || '').slice(0, 300)) + '</td>' +
+      '<td>' + esc(when(c.createdAt)) + '</td>' +
+      '<td>' + (c.isMinimized ? '<button class="act" data-act="unhide" data-id="' + esc(c.id) + '">숨김 풀기</button>' : '<button class="act" data-act="hide" data-id="' + esc(c.id) + '">숨기기</button>') +
+      '<button class="act danger" data-act="delete" data-id="' + esc(c.id) + '">지우기</button>' +
+      '<a class="muted" href="' + esc(c.url) + '" target="_blank" rel="noopener">GitHub에서 보기</a></td></tr>';
+  }
+
+  function renderAll() {
+    var lib = state.posts.filter(function (p) { return p.blog.key === 'lib'; });
+    var ilu = state.posts.filter(function (p) { return p.blog.key === 'ilu'; });
+    $('sPostsLib').textContent = lib.length;
+    $('sPostsLibPub').textContent = '공개 ' + lib.filter(function (p) { return p.published; }).length + '편';
+    $('sPostsIlu').textContent = ilu.length;
+    $('sPostsIluPub').textContent = '공개 ' + ilu.filter(function (p) { return p.published; }).length + '편';
+    $('sComments').textContent = state.comments.length;
+    $('sCommentsHidden').textContent = '숨김 ' + state.comments.filter(function (c) { return c.isMinimized; }).length + '개';
+    var members = memberList();
+    $('sMembers').textContent = members.length;
+    $('sBlocked').textContent = state.blocked ? '차단 ' + Object.keys(state.blocked).length + '명' : '차단 목록 권한 없음';
+    $('recentComments').innerHTML = state.comments.slice(0, 8).map(commentRow).join('') || '<tr><td class="muted">아직 댓글이 없습니다.</td></tr>';
+
+    $('postRows').innerHTML = state.posts.map(function (p) {
+      var url = p.blog.site + '/posts/' + encodeURIComponent(p.slug) + '/';
+      return '<tr><td>' + esc(p.blog.name) + '</td>' +
+        '<td>' + (p.published ? '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(p.title) + '</a>' : esc(p.title)) + '</td>' +
+        '<td>' + esc(p.date.slice(0, 16)) + '</td><td>' + esc(p.cats) + '</td>' +
+        '<td>' + (p.published ? '<span class="tag ok">공개</span>' : '<span class="tag">공개 전</span>') + '</td>' +
+        '<td><a href="' + esc(p.blog.cms + p.file.replace(/\.md$/, '')) + '" target="_blank" rel="noopener">편집</a></td></tr>';
+    }).join('') || '<tr><td class="muted">글이 없습니다.</td></tr>';
+
+    $('commentRows').innerHTML = state.comments.map(commentRow).join('') || '<tr><td class="muted">아직 댓글이 없습니다.</td></tr>';
+
+    $('memberRows').innerHTML = members.map(function (m) {
+      var blocked = state.blocked && state.blocked[m.login];
+      var me = m.login.toLowerCase() === OWNER;
+      return '<tr><td>' + (m.avatar ? '<img class="avatar" src="' + esc(m.avatar) + '" alt="">' : '') + '<a href="' + esc(m.url) + '" target="_blank" rel="noopener">' + esc(m.login) + '</a>' + (me ? ' <span class="tag">운영자</span>' : '') + '</td>' +
+        '<td>' + m.count + '</td><td>' + (m.last ? esc(when(m.last)) : '') + '</td>' +
+        '<td>' + (blocked ? '<span class="tag off">차단됨</span>' : '<span class="tag ok">활동 중</span>') + '</td>' +
+        '<td>' + (me || !state.blocked ? '' : (blocked ? '<button class="act" data-act="unblock" data-id="' + esc(m.login) + '">차단 해제</button>' : '<button class="act danger" data-act="block" data-id="' + esc(m.login) + '">차단</button>')) + '</td></tr>';
+    }).join('') || '<tr><td class="muted">아직 댓글을 단 사람이 없습니다.</td></tr>';
+  }
+
+  function loadAll() {
+    msg('불러오는 중...');
+    return Promise.all([loadPosts(), loadComments(), loadBlocked(), loadMoved()]).then(function () {
+      renderAll();
+      renderMove();
+      msg(state.blocked ? '' : '차단 목록을 읽지 못했습니다. 토큰에 Block another user 권한을 주면 회원 차단을 쓸 수 있습니다.');
+    }).catch(function (e) { msg('불러오지 못했습니다: ' + e.message, true); });
+  }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('button.act');
+    if (!b) return;
+    var id = b.getAttribute('data-id');
+    var act = b.getAttribute('data-act');
+    var job;
+    if (act === 'hide') job = gql('mutation($id:ID!){ minimizeComment(input:{subjectId:$id, classifier:SPAM}){ minimizedComment { isMinimized } } }', { id: id });
+    else if (act === 'unhide') job = gql('mutation($id:ID!){ unminimizeComment(input:{subjectId:$id}){ unminimizedComment { isMinimized } } }', { id: id });
+    else if (act === 'delete') {
+      if (!window.confirm('이 댓글을 지울까요? 되돌릴 수 없습니다.')) return;
+      job = gql('mutation($id:ID!){ deleteDiscussionComment(input:{id:$id}){ comment { id } } }', { id: id });
+    } else if (act === 'block') {
+      if (!window.confirm(id + ' 사용자를 차단할까요?')) return;
+      job = rest('PUT', '/user/blocks/' + encodeURIComponent(id));
+    } else if (act === 'unblock') job = rest('DELETE', '/user/blocks/' + encodeURIComponent(id));
+    if (!job) return;
+    b.disabled = true;
+    job.then(function () { msg('처리했습니다.'); return loadAll(); })
+       .catch(function (err) { b.disabled = false; msg('처리하지 못했습니다: ' + err.message, true); });
+  });
+
+  document.querySelectorAll('nav.tabs button').forEach(function (t) {
+    t.addEventListener('click', function () {
+      document.querySelectorAll('nav.tabs button').forEach(function (x) { x.classList.toggle('on', x === t); });
+      document.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = p.getAttribute('data-pane') !== t.getAttribute('data-tab'); });
+    });
+  });
+
+  function start() {
+    $('login').hidden = true; $('app').hidden = false; $('logout').hidden = false;
+    loadAll();
+  }
+  $('saveToken').addEventListener('click', function () {
+    var v = $('tokenInput').value.trim();
+    if (!v) return;
+    token = v;
+    try { localStorage.setItem(KEY, v); } catch (e) {}
+    $('tokenInput').value = '';
+    start();
+  });
+  $('logout').addEventListener('click', function (e) {
+    e.preventDefault();
+    try { localStorage.removeItem(KEY); } catch (err) {}
+    location.reload();
+  });
+  if (token) start();
+})();
+</script>
+</body>
+</html>
