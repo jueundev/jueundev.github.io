@@ -1,12 +1,15 @@
 name: "Build and Deploy"
 # 이 공개 저장소에는 사이트 파일을 커밋하지 않는다.
 # 비공개 원본(jueundev/site-home)을 읽기 전용 키(SOURCE_DEPLOY_KEY)로 받아 빌드하고, 결과는 GitHub Pages 에 바로 올린다(커밋 기록에 남지 않음).
-# 원본이 바뀌면 원본 저장소 Actions 가 .source-rev 를 고쳐 이 빌드를 깨운다.
+# 이 저장소의 Discussions(두 블로그의 giscus 댓글)가 바뀌면 다시 빌드해서 /comments.json(댓글 수, 공감 수, 최근 댓글)을 갱신한다.
 on:
   push:
     branches: [main]
   workflow_dispatch:
-  # 예약 발행: 날짜가 미래인 글은 그 시각이 지난 다음 빌드에 나온다 (한국 시간 0시, 6시, 12시, 18시)
+  discussion:
+    types: [created, edited, deleted]
+  discussion_comment:
+    types: [created, edited, deleted]
   schedule:
     - cron: "0 3,9,15,21 * * *"
 
@@ -14,10 +17,11 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  discussions: read
 
 concurrency:
   group: "pages"
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -44,6 +48,39 @@ jobs:
         run: bundle exec jekyll b -q -d _site
         env:
           JEKYLL_ENV: "production"
+
+      - name: Comment counts and recent comments
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, datetime
+          q = """query($c:String){ repository(owner:"jueundev", name:"jueundev.github.io"){ discussions(first:100, after:$c, orderBy:{field:UPDATED_AT, direction:DESC}){ pageInfo{ hasNextPage endCursor } nodes{ title url reactionGroups{ content reactors{ totalCount } } comments(first:100){ totalCount nodes{ url createdAt isMinimized bodyText author{ login avatarUrl } replies(first:50){ totalCount nodes{ url createdAt isMinimized bodyText author{ login avatarUrl } } } } } } } } }"""
+          def call(c):
+              req = urllib.request.Request("https://api.github.com/graphql", data=json.dumps({"query": q, "variables": {"c": c}}).encode(), headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Content-Type": "application/json"})
+              return json.load(urllib.request.urlopen(req, timeout=60))["data"]["repository"]["discussions"]
+          pages, recent, cur = {}, [], None
+          while True:
+              d = call(cur)
+              for n in d["nodes"]:
+                  key = n["title"].strip("/")
+                  cnt, items = 0, []
+                  for c in n["comments"]["nodes"]:
+                      items.append(c); items.extend(c["replies"]["nodes"])
+                  for c in items:
+                      if c["isMinimized"]: continue
+                      cnt += 1
+                      recent.append({"path": key, "author": (c["author"] or {}).get("login", ""), "avatar": (c["author"] or {}).get("avatarUrl", ""), "text": " ".join(c["bodyText"].split())[:140], "at": c["createdAt"], "url": c["url"]})
+                  reacts = sum(g["reactors"]["totalCount"] for g in n["reactionGroups"])
+                  pages[key] = {"comments": cnt, "reactions": reacts}
+              if not d["pageInfo"]["hasNextPage"]: break
+              cur = d["pageInfo"]["endCursor"]
+          recent.sort(key=lambda x: x["at"], reverse=True)
+          out = {"updated": datetime.datetime.utcnow().isoformat() + "Z", "pages": pages, "recent": recent[:30]}
+          os.makedirs("_site", exist_ok=True)
+          json.dump(out, open("_site/comments.json", "w", encoding="utf-8"), ensure_ascii=False)
+          print("comments.json pages", len(pages), "recent", len(out["recent"]))
+          PY
 
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v5
