@@ -50,16 +50,21 @@ jobs:
           JEKYLL_ENV: "production"
 
       - name: Comment counts and recent comments
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 - <<'PY'
           import json, os, urllib.request, datetime
-          q = """query($c:String){ repository(owner:"jueundev", name:"jueundev.github.io"){ discussions(first:100, after:$c, orderBy:{field:UPDATED_AT, direction:DESC}){ pageInfo{ hasNextPage endCursor } nodes{ title url reactionGroups{ content reactors{ totalCount } } comments(first:100){ totalCount nodes{ url createdAt isMinimized bodyText author{ login avatarUrl } replies(first:50){ totalCount nodes{ url createdAt isMinimized bodyText author{ login avatarUrl } } } } } } } } }"""
+          q = """query($c:String){ repository(owner:"jueundev", name:"jueundev.github.io"){ discussions(first:50, after:$c, orderBy:{field:UPDATED_AT, direction:DESC}){ pageInfo{ hasNextPage endCursor } nodes{ title url reactionGroups{ content reactors{ totalCount } } comments(first:50){ totalCount nodes{ url createdAt isMinimized bodyText author{ login avatarUrl } replies(first:20){ totalCount nodes{ url createdAt isMinimized bodyText author{ login avatarUrl } } } } } } } } }"""
           def call(c):
               req = urllib.request.Request("https://api.github.com/graphql", data=json.dumps({"query": q, "variables": {"c": c}}).encode(), headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Content-Type": "application/json"})
-              return json.load(urllib.request.urlopen(req, timeout=60))["data"]["repository"]["discussions"]
+              r = json.load(urllib.request.urlopen(req, timeout=60))
+              if not r.get("data"):
+                  raise SystemExit("GraphQL 오류: " + json.dumps(r.get("errors"), ensure_ascii=False)[:500])
+              return r["data"]["repository"]["discussions"]
           pages, recent, cur = {}, [], None
+          # 노드 한도(500,000) 안에서 토론 50개 x 댓글 50개 x 답글 20개씩 받는다
           while True:
               d = call(cur)
               for n in d["nodes"]:
