@@ -43,6 +43,12 @@ collections:
         widget: boolean
         default: false
         hint: 켜고 저장하면 블로그에 올라간다. 끄면 원본 저장소에만 남는다.
+      - label: 공지로 고정
+        name: pin
+        widget: boolean
+        default: false
+        required: false
+        hint: 켜면 홈 목록 맨 위에 [공지]로 보인다.
       - label: 카테고리
         name: categories
         widget: list
