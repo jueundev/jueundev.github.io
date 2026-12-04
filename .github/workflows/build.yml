@@ -81,10 +81,40 @@ jobs:
               if not d["pageInfo"]["hasNextPage"]: break
               cur = d["pageInfo"]["endCursor"]
           recent.sort(key=lambda x: x["at"], reverse=True)
-          out = {"updated": datetime.datetime.utcnow().isoformat() + "Z", "pages": pages, "recent": recent[:30]}
+          # 블로그 입구의 인기 글, 최근 댓글 칸이 쓸 글 제목 (2026-12-05). 글 화면을 열어 og:title 을 읽고,
+          # 열리지 않는 글(지웠거나 비공개로 돌린 글)은 두 목록에서 뺀다. 인기는 공감 + 댓글 x 2 순서.
+          import re, html as H
+          cache = {}
+          def title_of(key):
+              if key in cache: return cache[key]
+              t = ""
+              try:
+                  req = urllib.request.Request("https://jueundev.github.io/%s/" % key.strip("/"), headers={"User-Agent": "Mozilla/5.0 (jueundev.github.io build)"})
+                  page = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "replace")
+                  m = re.search(r'<meta property="og:title" content="([^"]*)"', page) or re.search(r"<title>([^<]*)</title>", page)
+                  if m: t = H.unescape(m.group(1)).strip()
+              except Exception as e:
+                  print("title fail", key, e)
+              cache[key] = t
+              return t
+          scored = sorted(((v["reactions"] + 2 * v["comments"], v["comments"], k) for k, v in pages.items() if "/posts/" in k and (v["reactions"] or v["comments"])), reverse=True)
+          popular = []
+          for score, cnt, k in scored:
+              t = title_of(k)
+              if t:
+                  popular.append({"path": k, "title": t, "comments": pages[k]["comments"], "reactions": pages[k]["reactions"]})
+              if len(popular) >= 10: break
+          shown = []
+          for r in recent[:80]:
+              t = title_of(r["path"])
+              if t:
+                  r["title"] = t
+                  shown.append(r)
+              if len(shown) >= 30: break
+          out = {"updated": datetime.datetime.utcnow().isoformat() + "Z", "pages": pages, "popular": popular, "recent": shown}
           os.makedirs("_site", exist_ok=True)
           json.dump(out, open("_site/comments.json", "w", encoding="utf-8"), ensure_ascii=False)
-          print("comments.json pages", len(pages), "recent", len(out["recent"]))
+          print("comments.json pages", len(pages), "popular", len(popular), "recent", len(out["recent"]))
           PY
 
       # 관리 화면 "티스토리 옮기기"가 이미 옮긴 글을 저절로 찾게, 두 티스토리 블로그 사이트맵의 글 주소를 모아 둔다 (2026-12-05).
