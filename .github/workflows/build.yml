@@ -1,0 +1,62 @@
+name: "Build and Deploy"
+# 이 공개 저장소에는 사이트 파일을 커밋하지 않는다.
+# 비공개 원본(jueundev/site-home)을 읽기 전용 키(SOURCE_DEPLOY_KEY)로 받아 빌드하고, 결과는 GitHub Pages 에 바로 올린다(커밋 기록에 남지 않음).
+# 원본이 바뀌면 원본 저장소 Actions 가 .source-rev 를 고쳐 이 빌드를 깨운다.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # 예약 발행: 날짜가 미래인 글은 그 시각이 지난 다음 빌드에 나온다 (한국 시간 0시, 6시, 12시, 18시)
+  schedule:
+    - cron: "0 3,9,15,21 * * *"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          repository: jueundev/site-home
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v6
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: 3.4
+          bundler-cache: true
+
+      - name: Build site
+        run: bundle exec jekyll b -q -d _site
+        env:
+          JEKYLL_ENV: "production"
+
+      - name: Upload site artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
